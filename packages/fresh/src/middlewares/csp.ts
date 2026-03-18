@@ -29,15 +29,10 @@ export interface CSPOptions {
  * ```
  */
 export function csp<State>(options: CSPOptions = {}): Middleware<State> {
-  const {
-    reportOnly = false,
-    reportTo,
-    csp = [],
-  } = options;
+  const { reportOnly = false, reportTo, csp = [] } = options;
 
   const defaultCsp = [
     "default-src 'self'",
-    "script-src 'self' 'unsafe-inline'", // unsafe-inline needed for fresh
     "style-src 'self' 'unsafe-inline'",
     "font-src 'self'",
     "img-src 'self' data:",
@@ -51,19 +46,29 @@ export function csp<State>(options: CSPOptions = {}): Middleware<State> {
     "upgrade-insecure-requests",
   ];
 
-  const cspDirectives = [...defaultCsp, ...csp];
-  if (reportTo) {
-    cspDirectives.push(`report-to csp-endpoint`);
-    cspDirectives.push(`report-uri ${reportTo}`); // deprecated but some browsers still use it
-  }
-  const cspString = cspDirectives.join("; ");
+  const userNames = new Set(csp.map((d) => d.split(/\s+/, 1)[0]));
+  const hasCustomScriptSrc = userNames.has("script-src");
+
+  const staticBase = [
+    ...csp,
+    ...defaultCsp.filter((d) => !userNames.has(d.split(/\s+/, 1)[0])),
+    ...(reportTo ? [`report-to csp-endpoint`, `report-uri ${reportTo}`] : []),
+  ].join("; ");
+
+  const headerName = reportOnly
+    ? "Content-Security-Policy-Report-Only"
+    : "Content-Security-Policy";
 
   return async (ctx) => {
     const res = await ctx.next();
-    const headerName = reportOnly
-      ? "Content-Security-Policy-Report-Only"
-      : "Content-Security-Policy";
-    res.headers.set(headerName, cspString);
+
+    const value = hasCustomScriptSrc ? staticBase : staticBase + "; " + (
+      ctx.nonce !== null
+        ? `script-src 'self' 'nonce-${ctx.nonce}'`
+        : `script-src 'self'`
+    );
+
+    res.headers.set(headerName, value);
     if (reportTo) {
       res.headers.set("Reporting-Endpoints", `csp-endpoint="${reportTo}"`);
     }

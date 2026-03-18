@@ -92,6 +92,13 @@ export class Context<State> {
    * be used to determine if only `<Partial>`'s need to be rendered.
    */
   readonly isPartial: boolean;
+  /**
+   * The CSP nonce generated for this request's HTML response.
+   * Populated by {@linkcode Context.render} and available to any middleware
+   * that calls `await ctx.next()` before reading this value.
+   * `null` for non-HTML responses (API routes, redirects, static files, etc.).
+   */
+  nonce: string | null = null;
 
   /**
    * Call the next middleware.
@@ -282,6 +289,8 @@ export class Context<State> {
         this.#buildCache,
         partialId,
       );
+
+      this.nonce = state.nonce;
 
       if (this.#additionalStyles !== null) {
         for (let i = 0; i < this.#additionalStyles.length; i++) {
